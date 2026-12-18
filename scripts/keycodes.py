@@ -1,14 +1,19 @@
 """Decode Keychron Launcher (Orca echo) JSON keycodes into compact Mac labels.
 
 Values are 16-bit QMK keycodes (post-0.19 layout, see qmk_firmware
-quantum/keycodes.h). Keychron-specific codes in QK_KB (0x7E00-0x7E3F) are only
-named when confirmed by the Launcher's own rendering; the rest fall back to hex.
+quantum/keycodes.h). Launcher names and Orca custom keys
+are looked up offline in launcher.json; unknown codes stay hexadecimal.
 
 Labels use "\n" to separate a two-legend keycap (shifted symbol on top), e.g.
 ``label(53) == "~\n`"``.
 """
 
-__all__ = ["label"]
+import json
+from pathlib import Path
+
+__all__ = ["label", "LAUNCHER"]
+_catalog = json.loads(Path(__file__).with_name('launcher.json').read_text(encoding='utf-8'))
+LAUNCHER = {int(code): name for code, name in _catalog['codes'].items()}
 
 # --- QMK ranges -------------------------------------------------------------
 QK_MODS, QK_MODS_MAX = 0x0100, 0x1FFF
@@ -183,11 +188,11 @@ _QUANTUM = {
     0x7C16: "Esc\n`",  # QK_GESC
 }
 
-# Keychron QK_KB codes confirmed by the Launcher HTML. Others stay hex.
-_KEYCHRON = {
-    0x7E07: "Opt",
-    0x7E09: "Cmd",
-}
+# Launcher assigns device keys by their position in customKeycodes.
+_KEYCHRON = {QK_KB + i: item['label'] for i, item in enumerate(_catalog['custom'])}
+for _code, _name in LAUNCHER.items():
+    if _code <= 0xFF:
+        _BASIC.setdefault(_code, _name.removeprefix('KC_'))
 
 # Mod bit order follows Apple's ⌃⌥⇧⌘ convention.
 _MOD_ORDER = ((0x01, "Ctrl"), (0x04, "Opt"), (0x02, "Shift"), (0x08, "Cmd"))
@@ -265,4 +270,4 @@ def label(value: int) -> str:
     if QK_KB <= value <= QK_KB_MAX and value in _KEYCHRON:
         return _KEYCHRON[value]
 
-    return _hex(value)
+    return LAUNCHER.get(value, _hex(value))

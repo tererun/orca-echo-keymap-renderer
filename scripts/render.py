@@ -85,6 +85,13 @@ def render(data, index, layer):
             elif lines[0].count('+') >= 2:
                 mods = lines[0].split('+')
                 lines = [m + '+' for m in mods[:-2]] + ['+'.join(mods[-2:])]
+            elif '_' in lines[0] and len(lines[0]) > 8:
+                words = lines[0].split('_')
+                lines = ['']
+                for word in words:
+                    if len(lines[-1]) + len(word) >= 8 and len(lines) < 3:
+                        lines.append('')
+                    lines[-1] = (lines[-1] + ' ' + word).strip()
             elif lines[0] == 'Backspace':
                 lines = ['Bksp']
         bg, fg, stroke = '#272727', '#fafafa', '#656565'

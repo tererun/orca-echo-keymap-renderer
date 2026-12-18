@@ -51,6 +51,24 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(group.findtext(f'.//*[@data-direction="{first}"]'), up)
             self.assertEqual(group.findtext(f'.//*[@data-direction="{second}"]'), down)
 
+    def test_launcher_labels_on_keycaps(self):
+        import render
+        from keycodes import LAUNCHER
+        codes = list(LAUNCHER) + list(range(0x7E00, 0x7E1F))
+        template = json.loads(Path('tests/keymap.json').read_text())['keymap'][0]
+        positions = [tuple(part[0]) for part in render.LAYOUT['parts'] if part[0]]
+        while codes:
+            batch = dict(zip(positions, codes))
+            del codes[:len(batch)]
+            layer = [dict(k, val=batch.get((k['row'], k['col']), 1)) for k in template]
+            tree = ET.fromstring(render.generate({'keymap': [layer]})[0])
+            for row, col in batch:
+                group = tree.find(f'.//*[@data-key="{row},{col}"]')
+                assert group is not None
+                visible = ''.join(t.text or '' for t in group.findall('{*}text'))
+                self.assertTrue(visible.strip())
+                self.assertNotIn('0x', visible)
+
     def test_export(self):
         import render
         data = json.loads(Path('tests/keymap.json').read_text(encoding='utf-8'))

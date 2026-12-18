@@ -171,11 +171,20 @@ class LayerKeycodeTest(unittest.TestCase):
 
 
 class ProprietaryAndFallbackTest(unittest.TestCase):
-    def test_unconfirmed_keychron_codes_use_hex(self):
-        self.assertEqual(label(32256), "0x7E00")
-        self.assertEqual(label(32257), "0x7E01")
-        self.assertEqual(label(32258), "0x7E02")
-        self.assertEqual(label(32282), "0x7E1A")
+    def test_orca_device_keys(self):
+        self.assertEqual([label(0x7E00+i) for i in range(3)], ['BTH1', 'BTH2', 'BTH3'])
+        self.assertEqual(label(0x7E1A), 'Tap/Hold')
+        self.assertEqual(label(0x7E1E), 'Gesture')
+        self.assertEqual(label(0x7E1F), '0x7E1F')
+        for code in range(0x7E00, 0x7E1F):
+            self.assertNotIn('0x', label(code))
+
+    def test_launcher_codes(self):
+        from keycodes import LAUNCHER
+        self.assertEqual(len(LAUNCHER), 451)
+        for code in LAUNCHER:
+            self.assertNotIn('0x', label(code))
+        self.assertEqual(label(0x7820), 'RGB_TOG')
 
     def test_unknown_values_use_hex(self):
         self.assertEqual(label(0x00F0), "0x00F0")
@@ -207,9 +216,6 @@ class KeymapFileTest(unittest.TestCase):
                 text = label(value)
                 self.assertIsInstance(text, str)
                 self.assertTrue(text)
-        # Future exports can add or remove vendor keys.
-        for value in (32256, 32257, 32258, 32282):
-            self.assertEqual(label(value), f"0x{value:04X}")
 
 
 if __name__ == "__main__":
