@@ -11,4 +11,6 @@ jobs:
       - uses: ./
         with:
           config: tests/keymap.json
+          format: both
+      - run: test -s keymap/layer-0.png
       - run: test -s keymap/layer-0.svg && grep -q 'keymap/layer-0.svg' README.md

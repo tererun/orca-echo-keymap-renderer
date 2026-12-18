@@ -1,5 +1,8 @@
 """Render the Orca echo export. Layout units are CSS pixels, angles are degrees."""
 import argparse
+import shutil
+import subprocess
+import tempfile
 import json
 from pathlib import Path
 from html import escape
@@ -121,10 +124,42 @@ def generate(data):
     return [render(data, i, layer) for i, layer in enumerate(data['keymap'])]
 
 
+def render_pngs(svgs):
+    chrome = next((shutil.which(name) for name in ('google-chrome', 'chromium', 'chromium-browser')
+                   if shutil.which(name)), None)
+    if not chrome:
+        raise RuntimeError('PNG output requires Google Chrome or Chromium on PATH')
+    images = []
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp).resolve()
+        for i, svg in enumerate(svgs):
+            source = folder / f'layer-{i}.svg'
+            source.write_text(svg, encoding='utf-8')
+            target = source.with_suffix('.png')
+            root = ET.fromstring(svg)
+            width, height = int(root.attrib['width']), int(root.attrib['height'])
+            result = subprocess.run([
+                chrome, '--headless', '--disable-gpu', '--hide-scrollbars',
+                '--no-first-run', '--disable-background-networking', '--force-device-scale-factor=1',
+                f'--user-data-dir={folder / "profile"}', f'--window-size={width},{height}',
+                f'--screenshot={target}', source.as_uri()
+            ], capture_output=True, timeout=45)
+            if result.returncode or not target.exists():
+                raise RuntimeError(result.stderr.decode(errors='replace')[-1200:])
+            image = target.read_bytes()
+            if (not image.startswith(b'\x89PNG\r\n\x1a\n') or
+                    image[16:24] != width.to_bytes(4, 'big') + height.to_bytes(4, 'big')):
+                raise RuntimeError(f'Invalid PNG for layer {i}')
+            images.append(image)
+    return images
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('config', type=Path, help='Orca echo Launcher JSON')
+    parser.add_argument('--format', choices=('svg', 'png', 'both'), default='svg')
     args = parser.parse_args()
+    extension = 'png' if args.format == 'png' else 'svg'
     data = json.loads(args.config.read_text(encoding='utf-8'))
     if data.get('id', 875824269) != 875824269:
         parser.error('Unsupported keyboard: expected Orca echo JP (875824269)')
@@ -137,14 +172,19 @@ def main():
     blocks = []
     for i, svg in enumerate(svgs):
         ET.fromstring(svg)
-        image = f'![Orca echo Layer {i}](keymap/layer-{i}.svg)'
+        image = f'![Orca echo Layer {i}](keymap/layer-{i}.{extension})'
         if i and all(k['val'] in (0, 1) for k in data['keymap'][i]) and not any(
                 k['layer'] == i and max(k['left'], k['right']) > 1 for k in data.get('knobs', [])):
             image = f'<details><summary>Layer {i}</summary>\n\n{image}\n\n</details>'
         blocks.append(image)
-    (workspace / 'keymap').mkdir(exist_ok=True)
-    for i, svg in enumerate(svgs):
-        (workspace / f'keymap/layer-{i}.svg').write_text(svg, encoding='utf-8')
+    images = render_pngs(svgs) if args.format != 'svg' else []
+    output = workspace / 'keymap'
+    output.mkdir(exist_ok=True)
+    if args.format != 'png':
+        for i, svg in enumerate(svgs):
+            (output / f'layer-{i}.svg').write_text(svg, encoding='utf-8')
+    for i, image in enumerate(images):
+        (output / f'layer-{i}.png').write_bytes(image)
     section = '\n\n'.join([START, *blocks, END])
     readme.write_text(doc.split(START)[0] + section + doc.split(END)[1], encoding='utf-8')
 

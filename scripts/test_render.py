@@ -21,6 +21,26 @@ class RenderTest(unittest.TestCase):
             self.assertTrue(doc.read_text().endswith('\nnotes'))
             self.assertIn('keymap/layer-0.svg', doc.read_text())
 
+    def test_formats(self):
+        import shutil
+        import struct
+        if not any(shutil.which(x) for x in ('google-chrome', 'chromium', 'chromium-browser')):
+            self.skipTest('Chrome required for PNG tests')
+        script = Path(__file__).with_name('render.py').resolve()
+        for fmt, extensions in [('png', ['png']), ('both', ['png', 'svg']), ('svg', ['svg'])]:
+            with self.subTest(fmt=fmt), tempfile.TemporaryDirectory() as folder:
+                work = Path(folder)
+                doc = work / 'README.md'
+                doc.write_text('<!-- keymap:start -->\n<!-- keymap:end -->')
+                subprocess.run([sys.executable, script, '--format', fmt,
+                                Path('tests/keymap.json').resolve()], cwd=work, check=True)
+                self.assertEqual(sorted(p.suffix[1:] for p in (work / 'keymap').iterdir()), extensions)
+                self.assertIn('layer-0.' + extensions[-1], doc.read_text())
+                if 'png' in extensions:
+                    png = (work / 'keymap/layer-0.png').read_bytes()
+                    self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
+                    self.assertEqual(struct.unpack('>II', png[16:24]), (1470, 656))
+
     def test_controls(self):
         import render
         data = json.loads(Path('tests/keymap.json').read_text(encoding='utf-8'))

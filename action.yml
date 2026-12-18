@@ -1,14 +1,19 @@
 name: Orca echo keymap renderer
-description: Render Keychron Orca echo JP layers to SVG and update README.md
+description: Render Keychron Orca echo JP layers to SVG and/or PNG and update README.md
 inputs:
   config:
     description: Path to the Launcher JSON in the checked-out repository
     required: true
+  format:
+    description: 'Output format: svg, png or both (both keeps SVG in README)'
+    required: false
+    default: svg
 runs:
   using: composite
   steps:
     - name: Render layers
       shell: bash
       env:
+        OUTPUT_FORMAT: ${{ inputs.format }}
         CONFIG_PATH: ${{ inputs.config }}
-      run: python3 "$GITHUB_ACTION_PATH/scripts/render.py" -- "$CONFIG_PATH"
+      run: python3 "$GITHUB_ACTION_PATH/scripts/render.py" --format "$OUTPUT_FORMAT" -- "$CONFIG_PATH"
